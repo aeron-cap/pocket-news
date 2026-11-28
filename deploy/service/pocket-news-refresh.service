@@ -9,4 +9,5 @@ User=pocketnews
 Group=pocketnews
 WorkingDirectory=/opt/pocket-news/current
 ExecStart=/opt/pocket-news/current/refresh
+Environment=APP_ENV=production
 TimeoutStartSec=30min

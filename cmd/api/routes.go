@@ -20,5 +20,5 @@ func routes(app *app) http.Handler {
 	mux.Handle("POST /change-sources", app.requireSession(http.HandlerFunc(app.updateSources)))
 
 	// No CORS headers: nginx serves the frontend and API from one origin.
-	return app.logging(http.NewCrossOriginProtection().Handler(mux))
+	return requestID(app.accessLog(app.recoverPanic(http.NewCrossOriginProtection().Handler(mux))))
 }

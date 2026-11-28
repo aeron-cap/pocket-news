@@ -15,6 +15,7 @@ import (
 	"github.com/aeron-cap/news-aggregator/internal/config"
 	"github.com/aeron-cap/news-aggregator/internal/database"
 	"github.com/aeron-cap/news-aggregator/internal/feed"
+	"github.com/aeron-cap/news-aggregator/internal/logging"
 	"github.com/google/uuid"
 )
 
@@ -34,10 +35,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	envErr := config.LoadEnv(".env")
+	logCfg, logCfgErr := logging.ConfigFromEnv(os.Getenv)
+	logger := logging.New(os.Stdout, "refresh", logCfg)
+	slog.SetDefault(logger)
 
-	if err := config.LoadEnv(".env"); err != nil {
-		logger.Error("Failed to load configuration", "err", err)
+	if err := errors.Join(envErr, logCfgErr); err != nil {
+		logger.Error("load configuration failed", "err", err)
 		os.Exit(1)
 	}
 

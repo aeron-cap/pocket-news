@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/aeron-cap/news-aggregator/internal/config"
 	"github.com/aeron-cap/news-aggregator/internal/database"
+	"github.com/aeron-cap/news-aggregator/internal/logging"
 )
 
 type app struct {
@@ -34,10 +36,13 @@ func main() {
 	sigCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	envErr := config.LoadEnv(".env")
+	logCfg, logCfgErr := logging.ConfigFromEnv(os.Getenv)
+	logger := logging.New(os.Stdout, "api", logCfg)
+	slog.SetDefault(logger)
 
-	if err := config.LoadEnv(".env"); err != nil {
-		logger.Error("Failed to load configuration", "err", err)
+	if err := errors.Join(envErr, logCfgErr); err != nil {
+		logger.Error("load configuration failed", "err", err)
 		os.Exit(1)
 	}
 
@@ -76,16 +81,27 @@ func main() {
 		BaseContext: func(_ net.Listener) context.Context {
 			return ongoingCtx
 		},
+		ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelError),
 	}
 
-	go func() {
-		logger.Info("Starting server", "addr", addr)
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			panic(err)
-		}
-	}()
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		logger.Error("listen failed", "addr", addr, "err", err)
+		os.Exit(1)
+	}
 
-	<-sigCtx.Done()
+	serveErr := make(chan error, 1)
+	go func() {
+		serveErr <- srv.Serve(ln)
+	}()
+	logger.Info("server listening", "addr", ln.Addr().String())
+
+	select {
+	case err := <-serveErr:
+		logger.Error("serve failed", "err", err)
+		os.Exit(1)
+	case <-sigCtx.Done():
+	}
 	stop()
 	isShuttingDown.Store(true)
 	logger.Info("Received shutdown signal, shutting down.")
@@ -98,7 +114,7 @@ func main() {
 	err = srv.Shutdown(shutdownCtx)
 	stopOngoingGracefully()
 	if err != nil {
-		logger.Info("Failed to wait for ongoing requests to finish, waiting for forced cancellation.")
+		logger.Warn("graceful shutdown timed out, cancelling remaining requests", "err", err)
 		time.Sleep(_shutdownHardPeriod)
 	}
 

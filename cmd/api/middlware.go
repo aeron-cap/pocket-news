@@ -8,22 +8,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/aeron-cap/news-aggregator/internal/logging"
 )
-
-func (a *app) logging(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
-		defer func() {
-			if v := recover(); v != nil {
-				a.logger.Error("panic", "err", v, "path", r.URL.Path)
-				http.Error(w, "internal error", http.StatusInternalServerError)
-			}
-		}()
-
-		next.ServeHTTP(w, r)
-		a.logger.Info("request", "method", r.Method, "path", r.URL.Path, "duration_ms", time.Since(start).Milliseconds())
-	})
-}
 
 type userIDKey struct{}
 
@@ -48,6 +35,7 @@ func (a *app) requireSession(next http.Handler) http.Handler {
 		a.extendSession(w, r, cookie.Value, expiresAt)
 
 		ctx := context.WithValue(r.Context(), userIDKey{}, userID)
+		ctx = logging.WithUserID(ctx, userID)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

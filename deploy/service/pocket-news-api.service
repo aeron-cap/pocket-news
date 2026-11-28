@@ -10,6 +10,7 @@ WorkingDirectory=/opt/pocket-news/current
 ExecStart=/opt/pocket-news/current/api
 Environment=PYTHON_BIN=/opt/pocket-news/shared/.venv/bin/python
 Environment=NLTK_DATA=/opt/pocket-news/shared/nltk_data
+Environment=APP_ENV=production
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=30

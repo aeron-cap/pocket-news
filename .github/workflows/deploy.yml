@@ -48,7 +48,7 @@ jobs:
           CGO_ENABLED: "0"
           GOOS: linux
           GOARCH: ${{ vars.DEPLOY_GOARCH || 'amd64' }}
-        run: go build -trimpath -o release/ ./cmd/...
+        run: go build -trimpath -ldflags "-X github.com/aeron-cap/news-aggregator/internal/logging.Version=${{ github.sha }}" -o release/ ./cmd/...
 
       - name: Build frontend
         working-directory: frontend
