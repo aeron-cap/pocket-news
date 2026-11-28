@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/aeron-cap/news-aggregator/internal/logging"
 	"github.com/google/uuid"
 )
 
@@ -30,16 +31,16 @@ func validRequestID(id string) bool {
 }
 
 func requestID(next http.Handler) http.Handler {
-	// TODO(dev) #1b: Give every request an ID and put it where logs and clients can see it
-	//   Goal: every log line written with r.Context() carries request_id, and the client
-	//         gets the same ID back so a bug report can be matched to the logs.
-	//   Steps: read the X-Request-ID header (requestIDHeader); if validRequestID rejects it,
-	//          use newRequestID() instead; set it on the response header BEFORE calling next
-	//          (headers can't change once the body starts); store it with logging.WithRequestID
-	//          and call next with r.WithContext(ctx).
-	//   Edge cases: missing header -> generate; invalid header -> generate, never echo the bad value.
-	//   Tests: request_log_test.go (TestRequestID*)
-	return next
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := r.Header.Get(requestIDHeader)
+		if !validRequestID(id) {
+			id = newRequestID()
+		}
+
+		w.Header().Set(requestIDHeader, id)
+		ctx := logging.WithRequestID(r.Context(), id)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
 }
 
 type statusRecorder struct {
