@@ -6,7 +6,8 @@ func routes(app *app) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health)
 
-	mux.HandleFunc("POST /set-token", app.setToken)
+	setTokenLimiter := newRateLimiter(setTokenRateLimit, setTokenRateWindow)
+	mux.Handle("POST /set-token", setTokenLimiter.handler(http.HandlerFunc(app.setToken)))
 
 	mux.Handle("GET /build-feed", app.requireSession(http.HandlerFunc(app.buildFeed)))
 	mux.Handle("GET /today", app.requireSession(http.HandlerFunc(app.fetchFeed)))
