@@ -61,6 +61,9 @@ func main() {
 	}
 
 	go app.cleanupExpiredSessions(sigCtx, _sessionCleanupInterval)
+	if feedRefreshCronEnabled() {
+		go app.scheduleFeedRefresh(sigCtx)
+	}
 
 	staticDir := frontendDir()
 	if _, err := os.Stat(staticDir); err != nil {
