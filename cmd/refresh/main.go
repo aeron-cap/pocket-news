@@ -1,5 +1,4 @@
 // Command refresh rebuilds the feed of every user with an active session.
-// It runs from a systemd timer (deploy/service/pocket-news-refresh.timer) or cron.
 package main
 
 import (

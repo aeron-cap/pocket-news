@@ -43,7 +43,7 @@ embedded schema migration and seed at startup.
 Listen address behaviour:
 
 - If `ADDR` is set (`host:port`), it takes precedence. This is the local-dev
-  setup in `.env.example`: loopback `127.0.0.1:6767`, reached through nginx.
+  setup in `.env.example`: loopback `127.0.0.1:6767` for local dev.
 - Otherwise the server listens on `PORT`. Railway injects `PORT`
   automatically; the Docker image defaults `PORT` to `6767` for local runs.
   Leave `ADDR` unset on Railway/Docker so `PORT` is used.
