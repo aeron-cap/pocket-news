@@ -21,3 +21,59 @@ and [IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry/) registr
 Rough roadmap:
 - [ ] Add more sources
 - [ ] Improve NLP scoring after some initial use
+
+## Deployment (Docker / Railway)
+
+The root `Dockerfile` builds one image containing the Go server, the built
+frontend (served by the Go server from `FRONTEND_DIR`), Python, and the
+Resnik/WordNet (NLTK) corpora downloaded at image build time, so no corpus
+download or frontend build is needed at container start.
+
+### Run with Docker
+
+```sh
+docker build -t pocket-news .
+docker run --rm -p 6767:6767 -e DATABASE_URL='postgresql://USER:PASSWORD@HOST:5432/DB_NAME' pocket-news
+```
+
+`DATABASE_URL` must point at a PostgreSQL instance reachable from inside the
+container. There is no separate migrate step: `database.Open` applies the
+embedded schema migration and seed at startup.
+
+Listen address behaviour:
+
+- If `ADDR` is set (`host:port`), it takes precedence. This is the local-dev
+  setup in `.env.example`: loopback `127.0.0.1:6767`, reached through nginx.
+- Otherwise the server listens on `PORT`. Railway injects `PORT`
+  automatically; the Docker image defaults `PORT` to `6767` for local runs.
+  Leave `ADDR` unset on Railway/Docker so `PORT` is used.
+
+Health check: `GET /healthz` (for example
+`curl http://127.0.0.1:6767/healthz` against a locally mapped port).
+
+Feed refresh is in-process, not a platform cron job: with
+`FEED_REFRESH_CRON=true` (set in the Docker image) the server refreshes feeds
+daily at 06:00 container time. Unset/false disables it.
+
+### Deploy on Railway
+
+1. Create a Railway project and add a PostgreSQL service.
+2. Add an app service from this GitHub repository, using the Dockerfile
+   builder (the root `Dockerfile`) — not a language/buildpack builder.
+3. On the app service, set `DATABASE_URL` from the PostgreSQL service's
+   internal reference variable (for example `${{ Postgres.DATABASE_URL }}`,
+   adjusted to your PostgreSQL service name). Use the internal/private URL,
+   not the public TCP URL. Leave `ADDR` unset.
+4. Set the healthcheck path to `/healthz`.
+5. Generate a domain for the app service (Networking → Generate Domain).
+6. Set resource caps/limits on the services to bound usage.
+
+Notes:
+
+- No migrate step is needed: the server auto-applies the embedded migration
+  and seed in `database.Open` at startup.
+- Railway Free plan limits to be aware of: services sleep when idle, and
+  there is no native cron or custom domain support. The daily refresh above
+  runs in-process (gated by `FEED_REFRESH_CRON=true` in the image) while the
+  container is up, so idle sleeping affects when it can run. Watch credit
+  usage closely during the first week.
