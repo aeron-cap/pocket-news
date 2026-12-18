@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"log/slog"
 	"net"
@@ -41,7 +40,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	addr := cmp.Or(os.Getenv("ADDR"), "127.0.0.1:6767")
+	addr := listenAddr()
 	if _, _, err := net.SplitHostPort(addr); err != nil {
 		logger.Error("Invalid ADDR, expected host:port", "addr", addr, "err", err)
 		os.Exit(1)
@@ -62,14 +61,21 @@ func main() {
 	}
 
 	go app.cleanupExpiredSessions(sigCtx, _sessionCleanupInterval)
+	if feedRefreshCronEnabled() {
+		go app.scheduleFeedRefresh(sigCtx)
+	}
 
-	mux := routes(app)
+	staticDir := frontendDir()
+	if _, err := os.Stat(staticDir); err != nil {
+		logger.Warn("frontend directory not available; serving API only", "frontend_dir", staticDir, "err", err)
+	}
+	handler := rootHandler(app, staticDir)
 
 	ongoingCtx, stopOngoingGracefully := context.WithCancel(sigCtx)
 
 	srv := &http.Server{
 		Addr:         addr,
-		Handler:      mux,
+		Handler:      handler,
 		ReadTimeout:  5 * time.Second,
 		WriteTimeout: 40 * time.Second,
 		IdleTimeout:  60 * time.Second,
